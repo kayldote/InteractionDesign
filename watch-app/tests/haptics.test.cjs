@@ -184,3 +184,21 @@ test('upper options that fit in the viewport keep the screen scrolled to the top
   content.querySelector=()=>({offsetTop:180,offsetHeight:60});content.scrollTop=200;
   f.run('index=1;render()');assert.equal(content.scrollTop,0);
 });
+
+test('screen narration identifies the first item as a selectable highlighted option',()=>{
+  const f=fixture();f.run('menu()');
+  assert.match(f.element('transcript').textContent,/4 selectable options/);
+  assert.match(f.element('transcript').textContent,/Highlighted option 1 of 4: Access routes/);
+  assert.match(f.element('transcript').textContent,/Press Enter or Select/);
+});
+test('moving and repeating consistently clarify the highlighted option and activation',()=>{
+  const f=fixture();f.run('move(1)');
+  assert.match(f.element('transcript').textContent,/Highlighted option 2 of 4: Customize/);
+  f.run('repeat()');assert.match(f.element('transcript').textContent,/Highlighted option 2 of 4: Customize/);
+  assert.match(f.element('transcript').textContent,/choose it/);
+});
+test('adjustment narration describes changing values rather than browsing options',()=>{
+  const f=fixture();f.run("go('volume')");
+  assert.match(f.element('transcript').textContent,/adjust the value/);
+  assert.match(f.element('transcript').textContent,/Highlighted option 1 of 2: Test sound/);
+});
