@@ -49,7 +49,7 @@ test('navigation requests three short tones then long-short-short without traili
   const f=fixture();await f.run('toggleSounds()');f.tones.length=0;
   f.run("go('directions')");
   assert.deepEqual(f.tones.map(t=>Math.round((t.stopTime-t.startTime)*1000)),[70,70,70]);
-  f.tones.length=0;f.run('select()');
+  f.tones.length=0;f.run('directionStep=directionSteps.length-1;render();select()');
   assert.deepEqual(f.tones.map(t=>Math.round((t.stopTime-t.startTime)*1000)),[280,70,70]);
 });
 test('turning sounds off cancels playback and prevents new tones',async()=>{
@@ -187,18 +187,60 @@ test('upper options that fit in the viewport keep the screen scrolled to the top
 
 test('screen narration identifies the first item as a selectable highlighted option',()=>{
   const f=fixture();f.run('menu()');
-  assert.match(f.element('transcript').textContent,/4 selectable options/);
-  assert.match(f.element('transcript').textContent,/Highlighted option 1 of 4: Access routes/);
-  assert.match(f.element('transcript').textContent,/Press Enter or Select/);
+  assert.doesNotMatch(f.element('transcript').textContent,/selectable options.*screen|There are|There is/);
+  assert.match(f.element('transcript').textContent,/1 of 4: Access routes/);
+  assert.doesNotMatch(f.element('transcript').textContent,/Press Enter|tap the option/);
 });
 test('moving and repeating consistently clarify the highlighted option and activation',()=>{
   const f=fixture();f.run('move(1)');
-  assert.match(f.element('transcript').textContent,/Highlighted option 2 of 4: Customize/);
-  f.run('repeat()');assert.match(f.element('transcript').textContent,/Highlighted option 2 of 4: Customize/);
-  assert.match(f.element('transcript').textContent,/choose it/);
+  assert.match(f.element('transcript').textContent,/2 of 4: Customize/);
+  f.run('repeat()');assert.match(f.element('transcript').textContent,/2 of 4: Customize/);
+  assert.doesNotMatch(f.element('transcript').textContent,/choose it|Press Enter/);
 });
-test('adjustment narration describes changing values rather than browsing options',()=>{
+test('adjustment narration identifies its action without selection instructions',()=>{
   const f=fixture();f.run("go('volume')");
-  assert.match(f.element('transcript').textContent,/adjust the value/);
-  assert.match(f.element('transcript').textContent,/Highlighted option 1 of 2: Test sound/);
+  assert.doesNotMatch(f.element('transcript').textContent,/Press Enter|arrow keys|tap the option/);
+  assert.match(f.element('transcript').textContent,/1 of 2: Test sound/);
+});
+
+test('option narration never includes the removed Highlighted option prefix',()=>{
+  const f=fixture();f.run('menu();move(1);repeat()');
+  assert.doesNotMatch(f.element('transcript').textContent,/highlighted option/i);
+});
+
+test('all navigation narration and repeats omit the word demo',()=>{
+  const f=fixture();
+  for(const page of ['route','leave','directions','reached','arrival']){
+    f.run(`go('${page}')`);assert.doesNotMatch(f.element('transcript').textContent,/\bdemo\b/i);
+    f.run('repeat()');assert.doesNotMatch(f.element('transcript').textContent,/\bdemo\b/i);
+  }
+});
+test('speech removes demo wording without leaving broken spacing or phrasing',()=>{
+  const f=fixture();f.enableSpeech();f.run("audio=true;speak('You have arrived in this demo. Your demo bus is here. Continue demo.')");
+  assert.equal(f.utterances.at(-1).text,'You have arrived. Your bus is here. Continue.');
+});
+
+test('all added direction steps appear in order before the stop is reached',()=>{
+  const f=fixture();f.run("go('directions')");
+  const instructions=[];
+  for(let i=0;i<10;i++){
+    assert.equal(f.run('page'),'directions');instructions.push(f.run('view.intro'));f.run('select()');
+  }
+  assert.deepEqual(instructions,['In 100 feet, turn right.','Turn right.','In 30 feet, turn left.','Turn left.','In 450 feet, turn right.','Turn right.','In 600 feet, turn left.','Turn left and cross the street.','Turn right and cross the street.','Make a slight right.']);
+  assert.equal(f.run('page'),'reached');
+});
+test('Back restores the preceding direction and a new journey starts at the first step',()=>{
+  const f=fixture();f.run("go('directions');select();select();back()");
+  assert.equal(f.run('directionStep'),1);assert.equal(f.run('view.intro'),'Turn right.');
+  f.run("menu();go('leave');select()");assert.equal(f.run('directionStep'),0);
+});
+
+test('Bus Details follows Accessibility info and announces arrival in two minutes',()=>{
+  const f=fixture();f.run("route=1;go('reached')");
+  assert.equal(f.run('view.items[0].label'),'Accessibility info');
+  assert.equal(f.run('view.items[1].label'),'Bus Details');
+  f.run('index=1;select()');assert.equal(f.run('page'),'busDetails');
+  assert.match(f.element('content').innerHTML,/arriving in 2 minutes/);
+  assert.match(f.element('transcript').textContent,/Route 03.*arriving in 2 minutes/);
+  f.run('back()');assert.equal(f.run('page'),'reached');assert.equal(f.run('index'),1);
 });

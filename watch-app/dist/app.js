@@ -1,14 +1,27 @@
 const $=id=>document.getElementById(id);
 const routes=[['01','Bonfire'],['03','Yell Practice'],['04','Gig Em'],['05','Bush School']];
 let sideSelection=null;
+let directionStep=0;
+const directionSteps=[
+  {title:'Turn right',distance:'In 100 feet.',voice:'In 100 feet, turn right.',icon:'↱'},
+  {title:'Turn right',voice:'Turn right.',icon:'↱'},
+  {title:'Turn left',distance:'In 30 feet.',voice:'In 30 feet, turn left.',icon:'↰'},
+  {title:'Turn left',voice:'Turn left.',icon:'↰'},
+  {title:'Turn right',distance:'In 450 feet.',voice:'In 450 feet, turn right.',icon:'↱'},
+  {title:'Turn right',voice:'Turn right.',icon:'↱'},
+  {title:'Turn left',distance:'In 600 ft.',voice:'In 600 feet, turn left.',icon:'↰'},
+  {title:'Turn left and cross the street',voice:'Turn left and cross the street.',icon:'↰'},
+  {title:'Turn right and cross the street',voice:'Turn right and cross the street.',icon:'↱'},
+  {title:'Make a slight right',voice:'Make a slight right.',icon:'↗'}
+];
 let page='menu',index=0,route=0,history=[],audio=false,lastWheel=0,wheelTotal=0;
 let settings={rate:1,volume:.5,vibration:2,sounds:false,contrast:false,large:false};
 try{settings={...settings,...JSON.parse(localStorage.getItem('transit-settings')||'{}')}}catch{}
 const save=()=>{try{localStorage.setItem('transit-settings',JSON.stringify(settings))}catch{}};
 const routeName=()=>`Route ${routes[route][0]} — ${routes[route][1]}`;
 const item=(label,action,icon='')=>({label,action,icon});
-function go(next){history.push({page,index});page=next;index=0;render(true)}
-function back(){const old=history.pop();if(old){page=old.page;index=old.index;render(true,true)}else if(page!=='menu'){page='menu';index=0;render(true)}}
+function go(next,nextDirectionStep=0){history.push({page,index,directionStep});page=next;if(next==='directions')directionStep=nextDirectionStep;index=0;render(true)}
+function back(){const old=history.pop();if(old){page=old.page;index=old.index;directionStep=old.directionStep??0;render(true,true)}else if(page!=='menu'){page='menu';index=0;render(true)}}
 function home(){history=[];page='routes';index=0;render(true)}
 function menu(){history=[];page='menu';index=0;render(true)}
 let tutorialStep=0;
@@ -34,6 +47,7 @@ function cancelFeedback(){
   $('feedback-status').textContent='Ready';
 }
 function speak(text,force=false){
+  text=text.replace(/\s+in this demo\b/gi,'').replace(/\bdemo\b/gi,'').replace(/\s+([.,!?;:])/g,'$1').replace(/\s{2,}/g,' ').trim();
   cancelFeedback();
   $('transcript').textContent=text;$('live').textContent=audio?'':text;
   if((audio||force)&&'speechSynthesis'in window){
@@ -73,15 +87,16 @@ async function testVibration(){if(!settings.sounds){await toggleSounds();if(!set
 let view;
 function getView(){switch(page){
 case 'tutorial':{const lesson=lessons[tutorialStep];return {title:`Rhythm guide ${tutorialStep+1}/${lessons.length}`,intro:lesson.text,detail:`<strong>${lesson.title}</strong><p>${lesson.text}</p>`,items:[item('Play example',playLesson),...(tutorialStep<lessons.length-1?[item('Next lesson',()=>lessonMove(1))]:[item('Finish tutorial',menu)]),...(tutorialStep>0?[item('Previous lesson',()=>lessonMove(-1))]:[]),item('Skip to home',menu)]}}
-case 'routes':return {title:'Bus routes',intro:'Bus routes. Scroll to explore, then press Enter or Left-click to select.',items:routes.map((r,i)=>item(`Route ${r[0]} — ${r[1]}`,()=>{route=i;go('route')},'bus'))};
-case 'route':return {title:'My Transit',detail:`<span class="hero-icon"><img src="assets/bus.png" width="45" height="45" alt="" style="background:#770404;border-radius:12px;padding:5px"></span><strong>${routeName()}</strong><small>Sample arrival · 8 minutes</small>`,intro:`${routeName()}. Your demo bus arrives in eight minutes.`,items:[item('Navigate to stop',()=>go('leave'),'↗'),item('More options',()=>go('more'),'•••')]};
+case 'routes':return {title:'Bus routes',intro:'Bus routes.',items:routes.map((r,i)=>item(`Route ${r[0]} — ${r[1]}`,()=>{route=i;go('route')},'bus'))};
+case 'route':return {title:'My Transit',detail:`<span class="hero-icon"><img src="assets/bus.png" width="45" height="45" alt="" style="background:#770404;border-radius:12px;padding:5px"></span><strong>${routeName()}</strong><small>Arrival · 8 minutes</small>`,intro:`${routeName()}. Your demo bus arrives in eight minutes.`,items:[item('Navigate to stop',()=>go('leave'),'↗'),item('More options',()=>go('more'),'•••')]};
 case 'more':return {title:'Route options',items:[item('Navigate to stop',()=>go('leave')),item('Next departures',()=>go('departures')),item('Customize',()=>go('customize')),item('Contact support',()=>go('support'))]};
-case 'leave':return {title:'Time to leave',detail:`<span class="hero-icon">↗</span><strong>Navigation started</strong><span>Head to Ross &amp; Bizzell.</span><small>Practice route · Bus in 8 minutes</small>`,intro:`Demo navigation started. Head to Ross and Bizzell for ${routeName()}.`,items:[item('Continue',()=>go('directions')),item('Cancel navigation',menu)]};
-case 'directions':return {title:'Directions',detail:'<span class="hero-icon">↱</span><strong>Turn right</strong>In 100 feet.<small>Practice directions</small>',intro:'Practice directions. In 100 feet, turn right.',items:[item('Continue demo',()=>go('reached')),item('Repeat instruction',()=>repeat()),item('Cancel navigation',menu)]};
-case 'reached':return {title:'Stop reached',detail:`<span class="hero-icon">✓</span><strong>Ross &amp; Bizzell</strong>Wait here for Route ${routes[route][0]}.`,intro:`You have arrived at Ross and Bizzell in this demo. Wait here for Route ${routes[route][0]}.`,items:[item('Accessibility info',()=>go('access')),item('Repeat instruction',()=>repeat()),item('Cancel navigation',menu)]};
+case 'leave':return {title:'Time to leave',detail:`<span class="hero-icon">↗</span><strong>Navigation started</strong><span>Head to Ross &amp; Bizzell.</span><small>Bus in 8 minutes</small>`,intro:`Demo navigation started. Head to Ross and Bizzell for ${routeName()}.`,items:[item('Continue',()=>go('directions')),item('Cancel navigation',menu)]};
+case 'directions':{const step=directionSteps[directionStep];return {title:'Directions',detail:`<span class="hero-icon">${step.icon}</span><strong>${step.title}</strong>${step.distance||''}`,intro:step.voice,items:[item('Continue',()=>directionStep<directionSteps.length-1?go('directions',directionStep+1):go('reached')),item('Repeat instruction',()=>repeat()),item('Cancel navigation',menu)]}};
+case 'reached':return {title:'Stop reached',detail:`<span class="hero-icon">✓</span><strong>Ross &amp; Bizzell</strong>Wait here for Route ${routes[route][0]}.`,intro:`You have arrived at Ross and Bizzell in this demo. Wait here for Route ${routes[route][0]}.`,items:[item('Accessibility info',()=>go('access')),item('Bus Details',()=>go('busDetails')),item('Repeat instruction',()=>repeat()),item('Cancel navigation',menu)]};
 case 'arrival':return {title:'Bus arrived',detail:`<span class="hero-icon">▣</span><strong>Route ${routes[route][0]} arrived</strong>This is your demo bus.`,items:[item('Confirm & board',()=>go('boarded')),item('Cancel navigation',menu)]};
 case 'boarded':return {title:'You’re on your way',detail:`<span class="hero-icon">✓</span><strong>Journey complete</strong>${routeName()}<small>Thanks for trying My Transit.</small>`,items:[item('Back to menu',menu)]};
 case 'departures':return {title:'Next departures',detail:`<strong>${routeName()}</strong>Sample departures<br>8 min · 23 min · 38 min`,items:[item('Navigate to stop',()=>go('leave')),item('Back to route',back)]};
+case 'busDetails':return {title:'Bus Details',detail:`<span class="hero-icon">▣</span><strong>${routeName()}</strong>Your bus is arriving in 2 minutes.`,intro:`Your ${routeName()} bus is arriving in 2 minutes.`,items:[item('Repeat details',()=>repeat()),item('Back to stop',back)]};
 case 'access':return {title:'Accessibility info',detail:'<strong>Sample bus features</strong>Wheelchair access<br>Audio announcements<br>Kneeling bus<br>Ramp available<small>Verify with transit before travel.</small>',intro:'Sample accessibility information: wheelchair access, audio announcements, kneeling bus, and ramp. Verify with your transit service before travel.',items:[item('Repeat details',()=>repeat()),...(history.at(-1)?.page==='reached'?[item('Cancel navigation',menu)]:[])]};
 case 'menu':return {title:'Main menu',items:[item('Access routes',()=>go('routes'),'bus'),item('Customize',()=>go('customize'),'⚙'),item('Contact support',()=>go('support'),'?'),item('Learn rhythm patterns',openTutorial,'?')]};
 case 'customize':return {title:'Customize',items:[item('Audio settings',()=>go('audioSettings')),item('Rhythm length',()=>go('vibration')),item('Extra contrast',()=>toggle('contrast')),item(settings.large?'Smaller text':'Larger text',()=>toggle('large'))]};
@@ -90,16 +105,14 @@ case 'rate':case 'volume':case 'vibration':{const title={rate:'Voice speed',volu
 case 'support':return {title:'Contact support',detail:'<strong>Prototype support</strong>No transit service is connected.<small>For real assistance, use your transit provider’s official contact details.</small>',items:[item('Back to menu',menu),item('Back to routes',home)]};
 default:return {title:'Bus routes',items:[]};}}
 function optionNarration(instructions=false){
-  if(sideSelection)return `${sideSelection==='back'?'Back':'Home'} button highlighted. Press Enter or Select to activate it.`;
+  if(sideSelection)return `${sideSelection==='back'?'Back':'Home'} button selected.`;
   const count=view.items.length;
   if(!count)return 'There are no selectable options on this screen.';
   const option=view.items[index];
   if(!option)return '';
-  const introduction=instructions?`There ${count===1?'is 1 selectable option':`are ${count} selectable options`} on this screen. `:'';
-  const selection=`Highlighted option ${index+1} of ${count}: ${option.label}.`;
-  if(!instructions)return `${selection} Press Enter or Select to choose this option.`;
-  const navigation=view.adjust?'Scroll or use the Up and Down arrow keys to adjust the value.':'Scroll or use the Up and Down arrow keys to move between options.';
-  return `${introduction}${selection} ${navigation} Press Enter or Select, or tap the option, to choose it.`;
+  const selection=`${index+1} of ${count}: ${option.label}.`;
+  if(!instructions)return selection;
+  return selection;
 }
 function render(announce=false,restoreSelection=false){if(announce)sideSelection=null;view=getView();$('side').classList.toggle('selected',sideSelection==='home');$('side-back').classList.toggle('selected',sideSelection==='back');$('side').setAttribute('aria-current',page==='menu'?'page':'false');$('title').textContent=view.title;const backDisabled=!history.length&&page==='menu';$('control-back').disabled=backDisabled;$('side-back').disabled=backDisabled;const content=$('content');content.innerHTML=(view.detail?`<div class="detail">${view.detail}</div>`:'')+view.items.map((o,i)=>`<button tabindex="-1" class="option ${!sideSelection&&i===index?'selected':''}" aria-label="${o.label}" ${!sideSelection&&i===index?'aria-current="true"':''} data-option="${i}">${o.icon==='bus'?'<img src="assets/bus.png" width="28" height="28" alt="">':o.icon?`<span aria-hidden="true">${o.icon}</span>`:''}<span>${o.label}</span>${page==='routes'?'':'<span class="chevron" aria-hidden="true">›</span>'}</button>`).join('');content.querySelectorAll('.option').forEach((el,i)=>{el.addEventListener('click',()=>{sideSelection=null;index=i;select()});el.addEventListener('pointerenter',()=>pulse(Haptics.option(page,i,view.items[i]?.label)));el.addEventListener('focus',()=>pulse(Haptics.option(page,i,view.items[i]?.label)));});if(index===0||view.adjust||(announce&&!restoreSelection)){content.scrollTop=0}else{const el=content.querySelector('.selected');if(el){const top=el.offsetTop-content.offsetTop;content.scrollTop=top+el.offsetHeight<=content.clientHeight?0:Math.max(0,top-45)}}if(announce){speak(`${view.intro||view.title+'.'} ${optionNarration(true)}`);if(page!=='tutorial')pulse(Haptics.entry(page,index,view.items[index]?.label),true);}}
 function adjustValue(delta){if(!view.adjust)return;sideSelection=null;$('watch').focus({preventScroll:true});const key=page;if(key==='rate')settings.rate=Math.round(Math.max(.5,Math.min(2,settings.rate+delta*.1))*10)/10;if(key==='volume')settings.volume=Math.round(Math.max(0,Math.min(1,settings.volume+delta*.1))*10)/10;if(key==='vibration')settings.vibration=Math.max(0,Math.min(3,settings.vibration+delta));save();render();speak(`${view.title}. ${$('content').querySelector('.setting-value').textContent}`);if(page==='vibration')pulse({pattern:[70],label:'Rhythm length preview: one short pulse'},true)}
@@ -115,7 +128,7 @@ function selectSide(direction){
   const button=$(sideSelection==='back'?'side-back':'side');
   if(button.disabled){sideSelection=null;speak('Back is unavailable. You are on the home screen.');return}
   render();button.focus({preventScroll:true});
-  speak(`${sideSelection==='back'?'Back':'Home'} selected. Press Enter or Select to activate.`);
+  speak(`${sideSelection==='back'?'Back':'Home'} selected.`);
   pulse({pattern:[70],label:`${sideSelection==='back'?'Back':'Home'}: one short pulse`},true);
 }
 document.addEventListener('keydown',e=>{if(e.altKey||e.ctrlKey||e.metaKey)return;const nativeControl=e.target.closest('button,input,a');if((e.key==='ArrowLeft'||e.key==='ArrowRight')&&e.target.tagName!=='INPUT'){e.preventDefault();selectSide(e.key==='ArrowLeft'?'left':'right')}else if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();if(view.adjust)adjustValue(e.key==='ArrowDown'?1:-1);else move(e.key==='ArrowDown'?1:-1)}else if(e.key==='Enter'&&(!nativeControl||['previous','next'].includes(nativeControl.id)||sideSelection&&['side','side-back','select','crown'].includes(nativeControl.id))){e.preventDefault();select()}else if(e.key==='Escape'||e.key==='Backspace'){e.preventDefault();back()}else if(e.target.tagName!=='INPUT'&&e.key.toLowerCase()==='r'){e.preventDefault();repeat()}});

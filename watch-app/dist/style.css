@@ -35,3 +35,8 @@
 .side-back:disabled{opacity:.45;cursor:default}
 
 .side-back.selected{outline:3px solid var(--selected);outline-offset:2px;border-radius:12px;box-shadow:0 0 0 5px #1b1616}.side-back.selected::before{background:var(--maroon);border:2px solid var(--selected)}
+
+/* Recording backdrop for the demo branch. */
+.watch-column,.watch-stage{background:#00ff00}
+/* Trim the rectangular black image backdrop around the watch silhouette. */
+.watch-art{clip-path:path('M 125 25 Q 130 9 218 9 Q 302 9 310 25 L 316 78 Q 323 100 342 117 Q 382 137 391 176 L 399 201 L 414 204 L 414 271 L 403 276 L 402 316 L 410 316 L 410 430 L 398 434 Q 392 485 350 510 Q 322 530 317 564 L 307 602 Q 300 618 219 618 Q 137 618 129 602 L 120 564 Q 114 531 88 511 Q 44 490 43 437 L 43 197 Q 44 151 86 125 Q 115 109 119 77 Z')}
